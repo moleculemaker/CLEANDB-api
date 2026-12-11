@@ -65,8 +65,9 @@ ingress:
     kubernetes.io/ingress.class: traefik
     traefik.ingress.kubernetes.io/router.tls: "true"
 
-    # No keycloak group auth:
-    traefik.ingress.kubernetes.io/router.middlewares: openenzymedb-oed-staging-cors-header@kubernetescrd
+    # No keycloak group auth. CORS comes from this chart's own Middleware (extraDeploy below): this
+    # Ingress serves both the prod and the staging host, so it allows both CleanDB frontends.
+    traefik.ingress.kubernetes.io/router.middlewares: openenzymedb-cleandb-api-cors-header@kubernetescrd
 
     # For keycloak group auth:
     #traefik.ingress.kubernetes.io/router.middlewares: openenzymedb-oed-staging-cors-header@kubernetescrd,openenzymedb-oed-staging-redirect-to-login@kubernetescrd,openenzymedb-oed-staging-private-auth@kubernetescrd
@@ -101,3 +102,37 @@ extraDeploy:
           name: moldb-cleandb-api
           namespace: openenzymedb
         type: Opaque
+
+  # CORS for this API (referenced by ingress.annotations above). Was openenzymedb-oed-staging-cors-header from
+  # the oauth2-proxy-openenzymedb-staging app, which did not allow the prod frontend.
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: cleandb-api-cors-header
+      namespace: openenzymedb
+    spec:
+      headers:
+        accessControlAllowCredentials: true
+        accessControlAllowHeaders:
+          - Origin
+          - X-Requested-With
+          - X-Retry-In
+          - Retry-After
+          - Content-Type
+          - content-type
+          - Accept
+          - Authorization
+        accessControlAllowMethods:
+          - GET
+          - OPTIONS
+          - PUT
+          - DELETE
+          - POST
+          - PATCH
+        accessControlAllowOriginList:
+          - https://cleandb.platform.moleculemaker.org
+          - https://cleandb.frontend.staging.mmli2.ncsa.illinois.edu
+          - http://localhost:4200
+        accessControlExposeHeaders:
+          - X-Retry-In
+          - Retry-After
